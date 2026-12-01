@@ -41,7 +41,10 @@ function mapContentParts(parts) {
             if (url?.protocol === 'file:') {
                 const localPath = (0, images_1.localFilePath)(url);
                 try {
-                    text = `[File:\n${(0, fs_1.readFileSync)(localPath, 'utf-8')}\n]`;
+                    const st = (0, fs_1.statSync)(localPath);
+                    if (st.isFile() && st.size <= 512 * 1024) {
+                        text = `[File:\n${(0, fs_1.readFileSync)(localPath, 'utf-8')}\n]`;
+                    }
                 }
                 catch {
                     // Preserve the reference fallback for unreadable local text files.
@@ -50,7 +53,8 @@ function mapContentParts(parts) {
             content.push({ type: 'text', text });
         }
         else if (part.inlineData) {
-            content.push({ type: 'text', text: `[${part.inlineData.mimeType}: ${part.inlineData.data}]` });
+            const rawLen = typeof part.inlineData.data === 'string' ? part.inlineData.data.length : 0;
+            content.push({ type: 'text', text: `[${part.inlineData.mimeType || 'application/octet-stream'}: ${rawLen} chars omitted]` });
         }
     }
     return content;
@@ -121,8 +125,8 @@ function mapGeminiToAnthropic(geminiBody, modelName, stateKey = modelName) {
                                 id: callId,
                                 name: originalName,
                                 input: typeof originalArgs === 'string'
-                                    ? JSON.parse(originalArgs)
-                                    : originalArgs,
+                                    ? (() => { try { return JSON.parse(originalArgs); } catch { return { _raw: originalArgs }; } })()
+                                    : (originalArgs ?? {}),
                             });
                         }
                     }
