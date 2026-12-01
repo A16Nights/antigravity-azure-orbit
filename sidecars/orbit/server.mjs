@@ -245,7 +245,18 @@ const server = http.createServer(async (req, res) => {
           sendJson(res, 404, { ok: false, error: `未找到待探活模型: ${modelName}` });
           return;
         }
-        const probeRes = await probeModelEndpoint(target, { timeoutMs: body.timeoutMs });
+        let effectiveTarget = { ...target };
+        const isEncryptedKey = Boolean(effectiveTarget.encrypted) || /^(enc:|local-gcm:)/.test(String(effectiveTarget.apiKey || ""));
+        if (isEncryptedKey || !String(effectiveTarget.apiKey || "").trim()) {
+          const prov = effectiveTarget._orbitProviderId
+            ? store.getProviderWithSecret(effectiveTarget._orbitProviderId)
+            : null;
+          if (prov && prov.apiKey && String(prov.apiKey).trim()) {
+            effectiveTarget.apiKey = String(prov.apiKey).trim();
+            effectiveTarget.encrypted = false;
+          }
+        }
+        const probeRes = await probeModelEndpoint(effectiveTarget, { timeoutMs: body.timeoutMs });
         sendJson(res, 200, probeRes);
         return;
       }
