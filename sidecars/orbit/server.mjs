@@ -235,6 +235,38 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 200, { ok: true, refresh, state: buildState() });
         return;
       }
+      if (req.method === "POST" && pathname === "/api/native/probe") {
+        const body = await readBody(req);
+        const { probeModelEndpoint } = await import("../../lib/probe-client.mjs");
+        const modelName = String(body.name || "").trim();
+        const rawModels = store.loadCustomModelsRaw()?.models || [];
+        const target = rawModels.find((m) => m.name === modelName) || body.modelConfig;
+        if (!target) {
+          sendJson(res, 404, { ok: false, error: `未找到待探活模型: ${modelName}` });
+          return;
+        }
+        const probeRes = await probeModelEndpoint(target, { timeoutMs: body.timeoutMs });
+        sendJson(res, 200, probeRes);
+        return;
+      }
+      if (req.method === "GET" && pathname === "/api/proxy/metrics") {
+        const raw = store.loadCustomModelsRaw();
+        const models = Array.isArray(raw?.models) ? raw.models : [];
+        sendJson(res, 200, {
+          ok: true,
+          metrics: {
+            mountedCount: models.length,
+            enabledCount: models.filter((m) => m.enabled !== false).length,
+            fallbackConfiguredCount: models.filter((m) => Array.isArray(m.fallbackModels) && m.fallbackModels.length > 0).length
+          }
+        });
+        return;
+      }
+      if (req.method === "POST" && pathname === "/api/proxy/circuit-reset") {
+        const refresh = await store.refreshAntigravityModels().catch(() => ({ refreshed: false }));
+        sendJson(res, 200, { ok: true, reset: true, refresh });
+        return;
+      }
       if (req.method === "POST" && pathname === "/api/native/clean-demos") {
         const result = store.cleanDemoModels();
         const refresh = await store.refreshAntigravityModels().catch(() => ({ refreshed: false }));
