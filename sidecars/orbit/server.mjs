@@ -260,6 +260,12 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 200, probeRes);
         return;
       }
+      if (req.method === "GET" && pathname === "/api/bridges/think-zh") {
+        const { readThinkZhBridge } = await import("../../lib/think-zh-bridge.mjs");
+        const bridge = readThinkZhBridge();
+        sendJson(res, 200, { ok: true, connected: Boolean(bridge), bridge });
+        return;
+      }
       if (req.method === "GET" && pathname === "/api/proxy/metrics") {
         const raw = store.loadCustomModelsRaw();
         const models = Array.isArray(raw?.models) ? raw.models : [];
