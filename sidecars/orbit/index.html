@@ -410,7 +410,7 @@
   <main>
     <!-- Tab 1: Native Menu Models -->
     <section id="tab-native">
-      <p class="subtitle">这里列出的模型会直接注入Antigravity输入框**左下角的原生模型下拉菜单**中作为主脑使用（底层代理每次请求实时读取，修改后立即生效；若左下角菜单尚未刷新列表，按一次 <code>Ctrl+R</code> 即可立刻刷出）。</p>
+      <p class="subtitle">这里列出的模型会直接注入Antigravity输入框<strong>左下角的原生模型下拉菜单</strong>中作为主脑使用（底层代理每次请求实时读取，修改后立即生效；若左下角菜单尚未刷新列表，按一次 <code>Ctrl+R</code> 即可立刻刷出）。</p>
       <div class="toolbar-row">
         <div style="display:flex;flex-wrap:wrap;gap:6px;">
           <button class="btn primary sm" onclick="syncFromOrchestrator(true)">⚡ 从苍蓝协奏台一键同步并挂载</button>
@@ -638,8 +638,10 @@
       const btn = document.getElementById("refresh-btn");
       if (btn) btn.classList.add("spinning");
       try {
-        if (typeof loadAll === "function") await loadAll();
+        if (typeof refreshAll === "function") await refreshAll();
         if (typeof toast === "function") toast("已刷新最新状态");
+      } catch (e) {
+        if (typeof toast === "function") toast(`刷新失败：${e?.message || e}`, true);
       } finally {
         if (btn) setTimeout(() => btn.classList.remove("spinning"), 260);
       }
@@ -791,13 +793,22 @@
           </div>
           <div class="item-actions">
             <label class="switch" title="在左下角菜单中启用/隐藏">
-              <input type="checkbox" ${m.enabled !== false ? "checked" : ""} onchange="toggleNativeModel('${escapeHtml(m.name)}', this.checked)" />
+              <input type="checkbox" class="js-native-toggle" ${m.enabled !== false ? "checked" : ""} />
               <span class="slider"></span>
             </label>
-            <button class="btn sm" onclick="openNativeModal('${escapeHtml(m.name)}')">编辑</button>
-            <button class="btn danger sm" onclick="unmountNativeModel('${escapeHtml(m.name)}', '${escapeHtml(m.displayName || m.name)}')">移除</button>
+            <button class="btn sm js-native-edit">编辑</button>
+            <button class="btn danger sm js-native-unmount">移除</button>
           </div>
         `;
+        row.querySelector(".js-native-toggle")?.addEventListener("change", (ev) => {
+          toggleNativeModel(m.name, ev.target.checked);
+        });
+        row.querySelector(".js-native-edit")?.addEventListener("click", () => {
+          openNativeModal(m.name);
+        });
+        row.querySelector(".js-native-unmount")?.addEventListener("click", () => {
+          unmountNativeModel(m.name, m.displayName || m.name);
+        });
         box.appendChild(row);
       }
     }
@@ -967,20 +978,37 @@
             </div>
             ${models.length ? `
               <div class="chips" style="margin-top:6px;">
-                ${models.slice(0, 18).map((m) => {
+                ${models.slice(0, 18).map((m, idx) => {
                   const mounted = isModelMounted(p.id, m);
-                  return `<span class="chip ${mounted ? "mounted-chip" : ""}" onclick="quickToggleMount('${escapeHtml(p.id)}','${escapeHtml(m)}')" title="${mounted ? "已挂载到左下角菜单，点击可移除" : "点击挂载到左下角原生模型菜单"}">${mounted ? "★ 已挂载 · " : "+ 挂载 · "}${escapeHtml(m)}</span>`;
+                  return `<span class="chip js-model-chip ${mounted ? "mounted-chip" : ""}" data-model-idx="${idx}" title="${mounted ? "已挂载到左下角菜单，点击可移除" : "点击挂载到左下角原生模型菜单"}">${mounted ? "★ 已挂载 · " : "+ 挂载 · "}${escapeHtml(m)}</span>`;
                 }).join("")}
                 ${models.length > 18 ? `<span class="hint">... 共 ${models.length} 个模型（点编辑可搜索）</span>` : ""}
               </div>
             ` : ""}
           </div>
           <div class="item-actions">
-            ${models.length ? `<button class="btn primary sm" onclick="mountAllProviderModels('${escapeHtml(p.id)}')">全部挂载到左下角菜单</button>` : ""}
-            <button class="btn sm" onclick="openProviderModal('${escapeHtml(p.id)}')">编辑 / 拉取模型</button>
-            <button class="btn danger sm" onclick="deleteProviderAction('${escapeHtml(p.id)}','${escapeHtml(p.name)}')">删除</button>
+            ${models.length ? `<button class="btn primary sm js-prov-mount-all">全部挂载到左下角菜单</button>` : ""}
+            <button class="btn sm js-prov-edit">编辑 / 拉取模型</button>
+            <button class="btn danger sm js-prov-delete">删除</button>
           </div>
         `;
+        row.querySelectorAll(".js-model-chip").forEach((chip) => {
+          chip.addEventListener("click", () => {
+            const idx = Number(chip.dataset.modelIdx);
+            if (Number.isInteger(idx) && models[idx] !== undefined) {
+              quickToggleMount(p.id, models[idx]);
+            }
+          });
+        });
+        row.querySelector(".js-prov-mount-all")?.addEventListener("click", () => {
+          mountAllProviderModels(p.id);
+        });
+        row.querySelector(".js-prov-edit")?.addEventListener("click", () => {
+          openProviderModal(p.id);
+        });
+        row.querySelector(".js-prov-delete")?.addEventListener("click", () => {
+          deleteProviderAction(p.id, p.name);
+        });
         box.appendChild(row);
       }
     }

@@ -10,7 +10,7 @@ import http from "node:http";
 import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { OrbitStore, ORBIT_PRESETS } from "../../lib/orbit-store.mjs";
+import { OrbitStore, ORBIT_PRESETS, stripEffortFromName } from "../../lib/orbit-store.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT = path.resolve(__dirname, "..", "..");
@@ -157,8 +157,8 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       if (await handleAzureThemeHttp(req, res)) return;
-    if (await handleAzureOnboardingHttp(req, res, "azure-orbit", ORBIT_ONBOARDING_GUIDE.version)) return;
-    if (req.method === "GET" && pathname === "/api/sidebar-nav") {
+      if (await handleAzureOnboardingHttp(req, res, "azure-orbit", ORBIT_ONBOARDING_GUIDE.version)) return;
+      if (req.method === "GET" && pathname === "/api/sidebar-nav") {
         sendJson(res, 200, {
           ok: true,
           pluginId: "azure-orbit",
@@ -249,8 +249,12 @@ const server = http.createServer(async (req, res) => {
         const body = await readBody(req);
         const { probeModelEndpoint } = await import("../../lib/probe-client.mjs");
         const modelName = String(body.name || "").trim();
+        const baseModelName = stripEffortFromName(modelName);
         const rawModels = store.readCustomModelsRaw()?.models || [];
-        const target = rawModels.find((m) => m.name === modelName) || body.modelConfig;
+        const target =
+          rawModels.find((m) => m.name === modelName) ||
+          (baseModelName ? rawModels.find((m) => stripEffortFromName(m.name) === baseModelName) : null) ||
+          body.modelConfig;
         if (!target) {
           sendJson(res, 404, { ok: false, error: `未找到待探活模型: ${modelName}` });
           return;
@@ -258,9 +262,12 @@ const server = http.createServer(async (req, res) => {
         let effectiveTarget = { ...target };
         const isEncryptedKey = Boolean(effectiveTarget.encrypted) || /^(enc:|local-gcm:)/.test(String(effectiveTarget.apiKey || ""));
         if (isEncryptedKey || !String(effectiveTarget.apiKey || "").trim()) {
-          const prov = effectiveTarget._orbitProviderId
-            ? store.getProviderWithSecret(effectiveTarget._orbitProviderId)
-            : null;
+          let providerId = String(effectiveTarget._orbitProviderId || "").trim();
+          if (!providerId) {
+            const mPrefix = /^models\/([^/]+)\//.exec(String(effectiveTarget.name || modelName));
+            if (mPrefix) providerId = mPrefix[1];
+          }
+          const prov = providerId ? store.getProviderWithSecret(providerId) : null;
           if (prov && prov.apiKey && String(prov.apiKey).trim()) {
             effectiveTarget.apiKey = String(prov.apiKey).trim();
             effectiveTarget.encrypted = false;
@@ -290,17 +297,26 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       if (req.method === "POST" && pathname === "/api/proxy/circuit-reset") {
+        await readBody(req);
         const refresh = await store.refreshAntigravityModels().catch(() => ({ refreshed: false }));
-        sendJson(res, 200, { ok: true, reset: true, refresh });
+        sendJson(res, 200, {
+          ok: true,
+          reset: false,
+          refreshed: Boolean(refresh?.refreshed),
+          note: "已触发语言服务模型列表刷新；运行时代理断路器状态需在客户端进程内自然冷却或重启重置",
+          refresh
+        });
         return;
       }
       if (req.method === "POST" && pathname === "/api/native/clean-demos") {
+        await readBody(req);
         const result = store.cleanDemoModels();
         const refresh = await store.refreshAntigravityModels().catch(() => ({ refreshed: false }));
         sendJson(res, 200, { result, refresh, state: buildState() });
         return;
       }
       if (req.method === "POST" && pathname === "/api/native/refresh") {
+        await readBody(req);
         const refresh = await store.refreshAntigravityModels();
         sendJson(res, 200, { refresh, state: buildState() });
         return;
@@ -316,6 +332,7 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       if (req.method === "POST" && pathname === "/api/open-custom-models") {
+        await readBody(req);
         const target = store.customModelsPath;
         if (process.platform === "win32" && fs.existsSync(target)) {
           const child = spawn("explorer.exe", [`/select,${target}`], { detached: true, stdio: "ignore" });
