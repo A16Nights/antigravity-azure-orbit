@@ -457,7 +457,7 @@
   </main>
 
   <!-- Provider Modal -->
-  <div id="provider-modal" class="modal-backdrop hidden" onclick="if(event.target===this) closeProviderModal()">
+  <div id="provider-modal" class="modal-backdrop hidden">
     <div class="modal">
       <div class="modal-head">
         <h2 id="pm-title">编辑模型渠道</h2>
@@ -523,7 +523,7 @@
   </div>
 
   <!-- Edit Native Model Modal -->
-  <div id="native-modal" class="modal-backdrop hidden" onclick="if(event.target===this) closeNativeModal()">
+  <div id="native-modal" class="modal-backdrop hidden">
     <div class="modal">
       <div class="modal-head">
         <h2 id="nm-title">编辑原生菜单模型</h2>
@@ -1112,7 +1112,7 @@
         const onKey = (e) => { if (e.key === "Escape") close(false); };
         btnCancel.onclick = () => close(false);
         btnOk.onclick = () => close(true);
-        mask.onclick = (e) => { if (e.target === mask) close(false); };
+        // 禁止点击遮罩误关弹窗（防止框选文字拖出窗口时误关）
         window.addEventListener("keydown", onKey);
         document.body.appendChild(mask);
       });
