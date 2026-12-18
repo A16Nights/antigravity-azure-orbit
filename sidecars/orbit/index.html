@@ -688,9 +688,32 @@
       }
     }
 
-    async function refreshAll() {
-      state = await api("/api/state");
+    async function refreshAll({ auto = false } = {}) {
+      const previous = state;
+      const next = await api("/api/state");
+      // 请求期间可能已开始编辑，或有其他操作更新了状态。
+      if (auto && (state !== previous || isUserInteractingForAutoRefresh())) return;
+      state = next;
       renderAll();
+    }
+
+    function isUserInteractingForAutoRefresh() {
+      if (document.hidden || document.querySelector(".modal-backdrop:not(.hidden), .az-confirm-mask")) return true;
+      const el = document.activeElement;
+      return !!el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
+    }
+
+    let _autoRefreshBusy = false;
+    async function autoRefresh() {
+      if (_autoRefreshBusy || isUserInteractingForAutoRefresh()) return;
+      _autoRefreshBusy = true;
+      try {
+        await refreshAll({ auto: true });
+      } catch {
+        // 静默失败，等待下次轮询。
+      } finally {
+        _autoRefreshBusy = false;
+      }
     }
 
     function groupNativeModelsForUi(rawList) {
@@ -1410,6 +1433,10 @@
 
     try { applyTheme(localStorage.getItem("ao_console_theme") || "dark"); } catch {}
     refreshAll().catch((e) => toast("加载苍蓝星轨失败：" + e.message, true));
+    setInterval(autoRefresh, 5000);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) autoRefresh();
+    });
   </script>
 
 <!-- AGY_UPDATE_CHECKER_WIDGET -->
