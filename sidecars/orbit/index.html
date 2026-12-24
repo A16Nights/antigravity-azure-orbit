@@ -688,17 +688,30 @@
       }
     }
 
+    let _lastAutoStateSig = "";
+
     async function refreshAll({ auto = false } = {}) {
       const previous = state;
       const next = await api("/api/state");
       // 请求期间可能已开始编辑，或有其他操作更新了状态。
       if (auto && (state !== previous || isUserInteractingForAutoRefresh())) return;
+      const nextSig = JSON.stringify(next);
+      if (auto && nextSig === _lastAutoStateSig) return;
+      _lastAutoStateSig = nextSig;
+      const scrollX = window.scrollX || 0;
+      const scrollY = window.scrollY || 0;
       state = next;
       renderAll();
+      if (auto && (window.scrollX !== scrollX || window.scrollY !== scrollY)) {
+        window.scrollTo(scrollX, scrollY);
+      }
     }
 
     function isUserInteractingForAutoRefresh() {
       if (document.hidden || document.querySelector(".modal-backdrop:not(.hidden), .az-confirm-mask")) return true;
+      try {
+        if (window.getSelection && String(window.getSelection()).trim().length > 0) return true;
+      } catch {}
       const el = document.activeElement;
       return !!el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
     }
